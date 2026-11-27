@@ -1154,9 +1154,9 @@ You can create a folder with your username and save your data inside it.
 For example you can use these paths:
 
 ```bash
-mkdir /clusterdata/dataset/$USER
+mkdir /clusterdata/datasets/$USER
 mkdir /scratch/models/$USER
-mkdir /scratch/dataset/$USER
+mkdir /scratch/datasets/$USER
 ```
 
 --------------------------
