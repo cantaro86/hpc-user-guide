@@ -42,12 +42,12 @@
 14. [VS-code server](#vs-code-server)
 
 15. [Storage information](#storage-information)
-    - [Where do I save my data on /fast_disk and /clusterdata?](#where-do-i-save-my-data-on-fast_disk-and-clusterdata)
+    - [Where do I save my data on /scratch and /clusterdata?](#where-do-i-save-my-data-on-scratch-and-clusterdata)
     - [AI-storage module](#ai-storage-module) 
 
 16. [Network Topology](#network-topology)
     - [Node IP Address Reference](#node-ip-address-reference)
-    - [`/fast_disk` — BeeGFS Storage](#fast_disk--beegfs-storage)
+    - [`/scratch` — BeeGFS Storage](#scratch--beegfs-storage)
     - [`/clusterdata` — NAS Storage (NFS v3)](#clusterdata--nas-storage-nfs-v3)
     - [Storage Bandwidth Summary](#storage-bandwidth-summary)
 
@@ -86,7 +86,7 @@ Jupyter notebooks using significant resources (GPU, large datasets, high memory)
 If you won’t use the model for many hours (e.g., overnight), please quit your program.
 
 5) AI/ML models and large datasets should not be stored in the `/home`. 
-Use `/fast_disk` for high performance. It is the recommended option! 
+Use `/scratch` for high performance. It is the recommended option! 
 Use `/clusterdata` only for dataset and models you want to back up. 
 
 6) Use modules when possible. Avoid installing programs already in modules. For example, if you need to use anaconda, you can use `module load anaconda`. There is no need to install it in your home.
@@ -1034,7 +1034,7 @@ Paste the following code:
 The cluster provides three main storage areas with different performance and persistence characteristics: 
 - `/home`
 - `/clusterdata`
-- `/fast_disk`
+- `/scratch`
 
 The permissions in `/clusterdata` are:
 
@@ -1056,7 +1056,7 @@ Choosing the correct location is essential for performance and data safety.
 
 - Intended for personal files, scripts, environments, and small datasets
 - Suitable for code, configuration files, and lightweight data
-- Limited performance (1 GbE) and not designed for heavy I/O workloads
+- Limited performance and not designed for heavy I/O workloads
 
 Use `/home` as your working environment, but avoid storing large datasets or running I/O-intensive jobs from this path.
 
@@ -1072,33 +1072,28 @@ Typical usage:
 
 - `/clusterdata/datasets/` — source of truth for raw and curated datasets
 - `/clusterdata/models/` — long-term storage for trained models and snapshots
-- `/clusterdata/ollama/` — shared model storage for Ollama inference
 
-Use this area for data that must be retained over time. For higher speed, data should be copied to `/fast_disk`.
+Use this area for data that must be retained over time. For higher speed, data should be copied to `/scratch`.
 
 ***
 
-### `/fast_disk` — High-Performance Storage (BeeGFS)
+### `/scratch` — High-Performance Storage (BeeGFS)
 
-- High-speed parallel filesystem over InfiniBand (RDMA)
+- High-speed parallel filesystem
 - Designed for **active workloads and high I/O throughput**
 - Data is **not guaranteed to be persistent** and may be cleaned periodically
 
 Typical usage:
 
-- `/fast_disk/models/` — large model weights for fast loading during training/inference
-- `/fast_disk/models/ollama/` — ollama models are stored here
-- `/fast_disk/models/huggingface` — huggingface models are stored here   
-- `/fast_disk/checkpoints/` — training checkpoints with high write throughput
-- `/fast_disk/scratch/` — temporary job data (recommended for SLURM jobs)
-- `/fast_disk/datasets/text/` — text datasets (many small files)
-- `/fast_disk/datasets/photos/` — image datasets
-- `/fast_disk/datasets/videos/` — large video datasets
-- `/fast_disk/datasets/numerical/` — numerical datasets
+- `/scratch/models/` — large model weights for fast loading during training/inference
+- `/scratch/models/ollama/` — ollama models are stored here
+- `/scratch/models/huggingface` — huggingface models are stored here   
+- `/scratch/users/` — users data
 
-Use `/fast_disk` for all performance-critical operations. Always treat it as **temporary storage** and copy important results back to `/clusterdata`.
 
-***
+Use `/scratch` for all performance-critical operations. Always treat it as **temporary storage** and copy important results back to `/clusterdata`.
+
+<!-- ***
 
 
 The following table provides a detailed description of each folder:
@@ -1106,40 +1101,51 @@ The following table provides a detailed description of each folder:
 
 | Path | Filesystem | Chunk Size | Targets | Purpose |
 |------|------------|-----------|---------|---------|
-| `/fast_disk/models/` | BeeGFS RAID0 | 16 MiB | 2 | Stores large pre-trained and fine-tuned ML model weights (e.g. LLM `.safetensors`, `.bin` files). Large chunk size optimizes sequential read throughput during model loading at inference or training startup. |
-| `/fast_disk/checkpoints/` | BeeGFS RAID0 | 8 MiB | 2 | Stores training checkpoints periodically saved during distributed GPU training (e.g. SLURM jobs on DGX H100). Striped across both nodes for fast write bursts; chunk size balances throughput and I/O granularity. |
-| `/fast_disk/scratch/` | BeeGFS RAID0 | 4 MiB | 2 | Temporary high-speed workspace for active SLURM jobs: staged dataset batches, intermediate tensors, ephemeral preprocessing outputs. Data is transient and safe to delete after job completion. |
-| `/fast_disk/datasets/text/` | BeeGFS RAID0 | 512 KiB | 1 | Contains text data, tokenized datasets, and NLP data files (typically KB to a few MB each, e.g. `.jsonl`, `.parquet`, `.txt`). Single target avoids metadata overhead from the high volume of small files. |
-| `/fast_disk/datasets/photos/` | BeeGFS RAID0 | 2 MiB | 1 | Contains image datasets used for computer vision or multimodal ML training (typical file size 1–50 MB, e.g. JPEG/PNG). Single target is sufficient at this scale; chunk size aligns well with medium-sized image files. |
-| `/fast_disk/datasets/videos/` | BeeGFS RAID0 | 8 MiB | 2 | Contains video datasets for ML training tasks such as action recognition or video captioning (files typically 100 MB–several GB, e.g. MP4/MKV). Striped across both nodes to maximize sequential read bandwidth. |
-| `/fast_disk/datasets/numerical/` | BeeGFS RAID0 | 4 MiB | 2 | Contains large numerical datasets for ML training: tabular data (CSV, Parquet), array data (HDF5, NPY/NPZ), and other structured formats. |
-| `/clusterdata/models/` | NFS (NAS) | — | — | Long-term cold storage for model weights and snapshots. Slower than `/fast_disk`; suitable for archiving released or infrequently used models. Total NAS capacity: 42 TB. |
-| `/clusterdata/datasets/` | NFS (NAS) | — | — | Persistent storage for raw and curated datasets. Serves as the source of truth before data is staged into `/fast_disk/datasets/` for active training runs. |
+| `/scratch/models/` | BeeGFS RAID0 | 16 MiB | 2 | Stores large pre-trained and fine-tuned ML model weights (e.g. LLM `.safetensors`, `.bin` files). Large chunk size optimizes sequential read throughput during model loading at inference or training startup. |
+| `/scratch/checkpoints/` | BeeGFS RAID0 | 8 MiB | 2 | Stores training checkpoints periodically saved during distributed GPU training (e.g. SLURM jobs on DGX H100). Striped across both nodes for fast write bursts; chunk size balances throughput and I/O granularity. |
+| `/scratch/scratch/` | BeeGFS RAID0 | 4 MiB | 2 | Temporary high-speed workspace for active SLURM jobs: staged dataset batches, intermediate tensors, ephemeral preprocessing outputs. Data is transient and safe to delete after job completion. |
+| `/scratch/datasets/text/` | BeeGFS RAID0 | 512 KiB | 1 | Contains text data, tokenized datasets, and NLP data files (typically KB to a few MB each, e.g. `.jsonl`, `.parquet`, `.txt`). Single target avoids metadata overhead from the high volume of small files. |
+| `/scratch/datasets/photos/` | BeeGFS RAID0 | 2 MiB | 1 | Contains image datasets used for computer vision or multimodal ML training (typical file size 1–50 MB, e.g. JPEG/PNG). Single target is sufficient at this scale; chunk size aligns well with medium-sized image files. |
+| `/scratch/datasets/videos/` | BeeGFS RAID0 | 8 MiB | 2 | Contains video datasets for ML training tasks such as action recognition or video captioning (files typically 100 MB–several GB, e.g. MP4/MKV). Striped across both nodes to maximize sequential read bandwidth. |
+| `/scratch/datasets/numerical/` | BeeGFS RAID0 | 4 MiB | 2 | Contains large numerical datasets for ML training: tabular data (CSV, Parquet), array data (HDF5, NPY/NPZ), and other structured formats. |
+| `/clusterdata/models/` | NFS (NAS) | — | — | Long-term cold storage for model weights and snapshots. Slower than `/scratch`; suitable for archiving released or infrequently used models. Total NAS capacity: 42 TB. |
+| `/clusterdata/datasets/` | NFS (NAS) | — | — | Persistent storage for raw and curated datasets. Serves as the source of truth before data is staged into `/scratch/datasets/` for active training runs. |
 | `/clusterdata/ollama/` | NFS (NAS) | — | — | Stores models and blobs managed by Ollama (local LLM inference runtime). Shared across all cluster nodes via NFS for serving inference requests without duplicating model files. |
 
 
 - **num-targets**: specifies how many storage servers (the 2 DGX nodes) a file is striped across for parallel read/write performance; 
 
-- **chunk-size**: sets the block size (e.g., 16MiB) written to each target before moving to the next — large for fast big-file access, small to avoid wasting space on tiny files.
+- **chunk-size**: sets the block size (e.g., 16MiB) written to each target before moving to the next — large for fast big-file access, small to avoid wasting space on tiny files. -->
 
+<!-- 
+#### scratch vs checkpoint -->
 
-#### scratch vs checkpoint
-
-The folders scratch and checkpoint have two different purposes. Let's see a better description:
+<!-- The folders scratch and checkpoint have two different purposes. Let's see a better description:
 
 | Folder                  | Data                                                  | Lifetime              | Purpose                                   |
 | ----------------------- | ----------------------------------------------------- | --------------------- | ----------------------------------------- |
 | `/fast_disk/scratch/`     | Temporary tensors, staged batches, ephemeral intermediates | Duration of a job     | Fast I/O buffer during active computation |
 | `/fast_disk/checkpoints/` | Model weights saved at epoch N                        | Persistent, long-term | Resume training, rollback, evaluation     |
+ -->
 
-**Example** on how to use the scratch folder
 
+### how to use the `/scratch/users` folder:
+
+Create your folder:
+
+```bash
+mkdir -m 700 /scratch/users/$USER
 ```
-# In your SLURM job script
-SCRATCH=/fast_disk/scratch/${USER}/${SLURM_JOB_ID}
-mkdir -p $SCRATCH
+
+For SLURM temporary data, add this in your SLURM sbatch script:
+
+```bash
+TEMP=/scratch/scratch/${USER}/${SLURM_JOB_ID}
+mkdir -p $TEMP
+
 # ... your training code ...
-rm -rf $SCRATCH  # cleanup on exit
+
+rm -rf $TEMP  # cleanup on exit
 ```
 
 ### Where do I save my data on /fast_disk and /clusterdata?
@@ -1149,14 +1155,9 @@ For example you can use these paths:
 
 ```bash
 mkdir /clusterdata/dataset/$USER
-mkdir /fast_disk/models/$USER
-mkdir /fast_disk/checkpoints/$USER
-mkdir /fast_disk/dataset/$USER
-mkdir /fast_disk/datasets/videos/$USER
+mkdir /scratch/models/$USER
+mkdir /scratch/dataset/$USER
 ```
-
-The folders of `/fast_disk/datasets/{videos,photos,text,numerical}` are optimized for data of a specific size and format.   
-**If you need an I/O optimization for your specific dataset, please contact the administrator.**
 
 --------------------------
 
@@ -1182,7 +1183,7 @@ TORCH_HOME:            /fast_disk/models/torch
 
 ## Network Topology
 
-The cluster uses three distinct networks with different roles.
+<!-- The cluster uses three distinct networks with different roles.
 
 ### Node IP Address Reference
 
@@ -1244,7 +1245,7 @@ The cluster uses three distinct networks with different roles.
 | `/fast_disk`   | InfiniBand NDR (RDMA)   | Ethernet 1 GbE (eno2)  | 400 Gbps × 8 ports  |
 | `/clusterdata` | 100 GbE RoCE (bond1)    | Ethernet 1 GbE (eno2)  | 200 Gbps            |
 | `/home`        | Ethernet 1 GbE (eno3)   | Ethernet 1 GbE (eno2)  | 1 Gbps              |
-| `/cm/shared`   | Ethernet 1 GbE (eno3)   | Ethernet 1 GbE (eno2)  | 1 Gbps              |
+| `/cm/shared`   | Ethernet 1 GbE (eno3)   | Ethernet 1 GbE (eno2)  | 1 Gbps              | -->
 
 
 
